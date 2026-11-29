@@ -265,7 +265,7 @@ const stock = [
     ['Whitley Neill Rhubarb & Ginger',700,43,.929,560]
   ],
   [
-    ['Finlandia',500,40,.935], ['Могутні Карпати Класик',500,40,.935,410],
+    ['Finlandia',500,40,.935,387], ['Могутні Карпати Класик',500,40,.935,410],
     ['Grey Goose',500,40,.935,450], ['Absolut Vanilia',700,40,.935,500]
   ],
   [
@@ -324,6 +324,13 @@ try {
   if (Array.isArray(saved)) bottles = correctBottleVolumes(upgradeCatalog(saved));
   else if (saved?.version === 2 && Array.isArray(saved.bottles)) bottles = correctBottleVolumes(saved.bottles);
   else if (saved?.version === 3 && Array.isArray(saved.bottles)) bottles = saved.bottles;
+  else if (saved?.version === 4 && Array.isArray(saved.bottles)) bottles = saved.bottles;
+  if (bottles !== initial && saved.version !== 4) {
+    const finlandia = initial.find((bottle) => bottle.id === 'stock-6-0');
+    bottles = bottles.map((bottle) =>
+      sameBottle(finlandia, bottle) && bottle.full === null && bottle.empty === null ?
+        {...bottle, empty: finlandia.empty} : bottle);
+  }
 } catch {}
 let activeCategory = -1;
 let editId = null;
@@ -424,7 +431,7 @@ function loadForm(bottle = selected()) {
 
 function persist(next) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({version: 3, bottles: next}));
+    localStorage.setItem(storageKey, JSON.stringify({version: 4, bottles: next}));
     bottles = next;
     return true;
   } catch {
