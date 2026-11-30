@@ -244,7 +244,7 @@ const stock = [
     ['The Pogues Honey',700,35,1.05], ['Charis Irish Cream',700,17,1.05,530]
   ],
   [
-    ['Hardy Napoleon De Pourvil',700,40,.935], ['Pere Magloire Fine Calvados',1000,40,.935,750],
+    ['Hardy Napoleon De Pourvil',700,40,.935,430], ['Pere Magloire Fine Calvados',1000,40,.935,750],
     ['Chateau de Montifaud VS Fine Petite Champagne',500,40,.935,610], ['Hennessy',1000,40,.935,690]
   ],
   [
@@ -323,13 +323,15 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (Array.isArray(saved)) bottles = correctBottleVolumes(upgradeCatalog(saved));
   else if (saved?.version === 2 && Array.isArray(saved.bottles)) bottles = correctBottleVolumes(saved.bottles);
-  else if (saved?.version === 3 && Array.isArray(saved.bottles)) bottles = saved.bottles;
-  else if (saved?.version === 4 && Array.isArray(saved.bottles)) bottles = saved.bottles;
-  if (bottles !== initial && saved.version !== 4) {
-    const finlandia = initial.find((bottle) => bottle.id === 'stock-6-0');
-    bottles = bottles.map((bottle) =>
-      sameBottle(finlandia, bottle) && bottle.full === null && bottle.empty === null ?
-        {...bottle, empty: finlandia.empty} : bottle);
+  else if ([3, 4, 5].includes(saved?.version) && Array.isArray(saved.bottles)) bottles = saved.bottles;
+  if (bottles !== initial && saved.version !== 5) {
+    const calibrationIds = saved.version === 4 ? ['stock-1-0'] : ['stock-1-0', 'stock-6-0'];
+    const calibrations = initial.filter((bottle) => calibrationIds.includes(bottle.id));
+    bottles = bottles.map((bottle) => {
+      if (bottle.full !== null || bottle.empty !== null) return bottle;
+      const preset = calibrations.find((item) => sameBottle(item, bottle));
+      return preset ? {...bottle, empty: preset.empty} : bottle;
+    });
   }
 } catch {}
 let activeCategory = -1;
@@ -431,7 +433,7 @@ function loadForm(bottle = selected()) {
 
 function persist(next) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({version: 4, bottles: next}));
+    localStorage.setItem(storageKey, JSON.stringify({version: 5, bottles: next}));
     bottles = next;
     return true;
   } catch {
