@@ -495,6 +495,7 @@ form.addEventListener('submit', (event) => {
 });
 renderCatalog(initial[0].id);
 
+const inventoryDraftKey = 'bar-inventory-ua.report-draft.v2';
 const inventoryDateKey = 'bar-inventory-ua.report-date';
 const inventoryDate = $('inventory-date');
 const inventoryOnly = {id:'report-penny-packer', name:'Пенні Пакер Бурбон', category:2, volume:700};
@@ -502,6 +503,14 @@ const inventoryFormatter = new Intl.NumberFormat('uk-UA', {maximumFractionDigits
 let inventoryDraft = {};
 let inventoryFields = [];
 let inventoryReport = null;
+try {
+  const savedDraft = JSON.parse(localStorage.getItem(inventoryDraftKey));
+  if (savedDraft && typeof savedDraft === 'object' && !Array.isArray(savedDraft)) inventoryDraft = savedDraft;
+} catch {}
+
+function saveInventoryDraft() {
+  try { localStorage.setItem(inventoryDraftKey, JSON.stringify(inventoryDraft)); } catch {}
+}
 
 function isInventoryDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
@@ -632,6 +641,7 @@ function renderInventory() {
     };
     const saveRow = (event) => {
       inventoryDraft[key] = {warehouse:warehouse.value, barMl:bar.value};
+      saveInventoryDraft();
       event.target.removeAttribute('aria-invalid');
       refreshRow();
       invalidateReport();
@@ -828,6 +838,7 @@ $('download-excel').addEventListener('click', () => {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   inventoryDraft = {};
+  saveInventoryDraft();
   renderInventory();
   $('inventory-date').focus();
 });
