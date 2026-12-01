@@ -940,9 +940,11 @@ function resetInventoryDraft() {
 }
 
 $('clear-inventory').addEventListener('click', () => {
-  if (confirm('Очистити поточні залишки на складі й барі? Збережені звіти залишаться в історії.')) {
-    resetInventoryDraft();
-  }
+  if (!confirm('Очистити дату й усі введені залишки? Збережені звіти залишаться в історії.')) return;
+  inventoryDate.value = '';
+  inventoryDate.removeAttribute('aria-invalid');
+  savePageValue(inventoryDateKey, '');
+  resetInventoryDraft();
 });
 
 $('download-excel').addEventListener('click', () => {
