@@ -122,6 +122,9 @@ form { padding:4px 24px 24px }
 .warehouse-liters { font-weight:500 }
 .inventory-progress { margin-top:16px }
 .report-output { margin-top:18px; padding:20px; background:var(--soft); border-radius:13px }
+.history-list { list-style:none; padding:0; margin:0; display:grid; gap:12px }
+.history-entry { padding:16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+.history-entry .meta { margin-top:5px }
 .report-output p { margin-block:8px 12px }
 #inventory-error { color:#943629 }
 @media(max-width:760px) {
@@ -155,6 +158,7 @@ form { padding:4px 24px 24px }
   <nav class="views" aria-label="Розділи барного обліку">
     <button class="action" id="show-calculator" type="button" aria-controls="calculator-page" aria-pressed="true">Калькулятор</button>
     <button class="action" id="show-inventory" type="button" aria-controls="inventory-page" aria-pressed="false">Інвентаризація</button>
+    <button class="action" id="show-history" type="button" aria-controls="history-page" aria-pressed="false">Історія</button>
   </nav>
   <p class="meta" id="storage-status" role="status" hidden>Браузер не дозволив зберегти дані. Введені значення можуть зникнути після закриття сторінки.</p>
   <section id="calculator-page" aria-labelledby="calculator-title">
@@ -172,6 +176,8 @@ form { padding:4px 24px 24px }
       <label>Пляшка<span class="select-shell"><select id="bottle"></select></span></label>
       <label>Вага на вагах, г<span class="weight-shell"><input id="weight" inputmode="decimal" placeholder="0" autocomplete="off"><span aria-hidden="true">г</span></span></label>
       <p class="meta" id="bottle-meta"></p>
+      <div class="actions"><button class="action" id="save-weighing" type="button" disabled>Зберегти розрахунок</button></div>
+      <p class="meta" id="weighing-status" role="status" hidden></p>
     </section>
     <section class="result" aria-labelledby="result-heading" aria-live="polite">
       <h2 id="result-heading">Результат</h2>
@@ -233,6 +239,13 @@ form { padding:4px 24px 24px }
         <button class="action primary" id="download-excel" type="button">Завантажити Excel (.xlsx)</button>
       </section>
     </form>
+  </section>
+  <section id="history-page" aria-labelledby="history-title" hidden>
+    <div class="intro">
+      <h1 id="history-title">Історія</h1>
+      <p id="history-empty">Тут з’являться збережені розрахунки та підтверджені звіти.</p>
+    </div>
+    <ul class="history-list" id="history-list"></ul>
   </section>
 </main>
 <script>
@@ -415,6 +428,8 @@ function renderResult() {
   else if (result.estimated) note = 'Вага скла орієнтовна. Для точнішого результату внесіть вагу повної або порожньої пляшки.';
   else if (weight < result.tare || weight > result.fullWeight) note = 'Вага виходить за межі калібрування цієї пляшки. Перевірте показник ваг.';
   $('result-note').textContent = note;
+  $('save-weighing').disabled = !result;
+  $('weighing-status').hidden = true;
 }
 
 function status(message, error = false) {
@@ -677,22 +692,88 @@ function renderInventory() {
   updateInventoryProgress();
 }
 
-function showInventory(open) {
-  savePageValue(activePageKey, open ? 'inventory' : 'calculator');
-  $('calculator-page').hidden = open;
-  $('inventory-page').hidden = !open;
-  $('show-calculator').setAttribute('aria-pressed', !open);
-  $('show-inventory').setAttribute('aria-pressed', open);
-  if (open) renderInventory();
+const historyKey = 'bar-inventory-ua.calculation-history';
+const historyDate = new Intl.DateTimeFormat('uk-UA', {dateStyle:'short', timeStyle:'short'});
+let calculationHistory = [];
+try {
+  const storedHistory = JSON.parse(localStorage.getItem(historyKey));
+  if (Array.isArray(storedHistory)) calculationHistory = storedHistory;
+} catch {}
+
+function addHistory(entry) {
+  calculationHistory = [{...entry, createdAt:Date.now()}, ...calculationHistory].slice(0, 100);
+  return savePageValue(historyKey, JSON.stringify(calculationHistory));
 }
 
-$('show-calculator').addEventListener('click', () => showInventory(false));
-$('show-inventory').addEventListener('click', () => {
-  if ($('inventory-page').hidden) showInventory(true);
+function renderHistory() {
+  $('history-empty').hidden = calculationHistory.length > 0;
+  const entries = calculationHistory.map((entry) => {
+    const item = document.createElement('li');
+    item.className = 'panel history-entry';
+    const details = document.createElement('div');
+    const title = document.createElement('h2');
+    const summary = document.createElement('p');
+    summary.className = 'meta';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action';
+    const timestamp = historyDate.format(entry.createdAt);
+    if (entry.report) {
+      title.textContent = 'Інвентаризація за ' + formatInventoryDate(entry.report.date);
+      summary.textContent = timestamp + ' · Разом: ' + formatInventoryVolume(entry.total);
+      button.textContent = 'Завантажити Excel';
+      button.addEventListener('click', () => downloadWorkbook(entry.report));
+    } else {
+      title.textContent = entry.label;
+      summary.textContent = timestamp + ' · Вага: ' + entry.weight + ' г · Залишок: ' + formatter.format(entry.remaining) + ' мл';
+      button.textContent = 'Відкрити в калькуляторі';
+      button.disabled = !bottles.some((bottle) => bottle.id === entry.bottleId);
+      button.addEventListener('click', () => {
+        activeCategory = -1;
+        $('search').value = '';
+        $('weight').value = entry.weight;
+        renderCatalog(entry.bottleId);
+        saveCalculatorDraft();
+        showPage('calculator');
+        $('weight').focus();
+      });
+    }
+    details.append(title, summary);
+    item.append(details, button);
+    return item;
+  });
+  $('history-list').replaceChildren(...entries);
+}
+
+function showPage(page) {
+  savePageValue(activePageKey, page);
+  for (const name of ['calculator', 'inventory', 'history']) {
+    $(name + '-page').hidden = name !== page;
+    $('show-' + name).setAttribute('aria-pressed', name === page);
+  }
+  if (page === 'inventory') renderInventory();
+  if (page === 'history') renderHistory();
+}
+
+for (const page of ['calculator', 'inventory', 'history']) {
+  $('show-' + page).addEventListener('click', () => {
+    if ($(page + '-page').hidden) showPage(page);
+  });
+}
+
+$('save-weighing').addEventListener('click', () => {
+  const bottle = selected();
+  const weight = $('weight').value;
+  const grams = number(weight);
+  if (!bottle || !Number.isFinite(grams)) return;
+  const saved = addHistory({bottleId:bottle.id, label:label(bottle), weight, remaining:calculate(bottle, grams).remaining});
+  $('weighing-status').textContent = saved ? 'Розрахунок збережено в історії.' : 'Розрахунок доступний до закриття сторінки.';
+  $('weighing-status').hidden = false;
 });
 
 try {
-  if (localStorage.getItem(activePageKey) === 'inventory') showInventory(true);
+  const activePage = localStorage.getItem(activePageKey);
+  if (activePage === 'inventory' || activePage === 'history') showPage(activePage);
 } catch {}
 
 $('inventory-form').addEventListener('submit', (event) => {
@@ -738,6 +819,7 @@ $('inventory-form').addEventListener('submit', (event) => {
   if (!confirm('Завершити інвентаризацію за ' + formatInventoryDate(date) + '?\nРазом: ' +
     formatInventoryVolume(total) + '.' + missingNote)) return;
   inventoryReport = {date, rows};
+  addHistory({report: inventoryReport, total});
   $('inventory-total').textContent = 'Склад: ' + formatInventoryVolume(totals.warehouse) +
     ' · Бар: ' + formatInventoryVolume(totals.bar) + ' · Разом: ' + formatInventoryVolume(total);
   $('inventory-result').hidden = false;
@@ -850,9 +932,7 @@ function inventoryWorkbook(report) {
   });
 }
 
-$('download-excel').addEventListener('click', () => {
-  if (!inventoryReport) return;
-  const report = inventoryReport;
+function downloadWorkbook(report) {
   const url = URL.createObjectURL(inventoryWorkbook(report));
   const link = document.createElement('a');
   link.href = url;
@@ -861,11 +941,19 @@ $('download-excel').addEventListener('click', () => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('download-excel').addEventListener('click', () => {
+  if (!inventoryReport) return;
+  downloadWorkbook(inventoryReport);
   inventoryDraft = {};
   saveInventoryDraft();
   renderInventory();
   $('inventory-date').focus();
 });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./inventory-cache.js').catch(() => {});
+}
 </script>
 </body>
 </html>
