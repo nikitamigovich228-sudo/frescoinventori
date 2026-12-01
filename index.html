@@ -176,8 +176,6 @@ form { padding:4px 24px 24px }
       <label>Пляшка<span class="select-shell"><select id="bottle"></select></span></label>
       <label>Вага на вагах, г<span class="weight-shell"><input id="weight" inputmode="decimal" placeholder="0" autocomplete="off"><span aria-hidden="true">г</span></span></label>
       <p class="meta" id="bottle-meta"></p>
-      <div class="actions"><button class="action" id="save-weighing" type="button" disabled>Зберегти розрахунок</button></div>
-      <p class="meta" id="weighing-status" role="status" hidden></p>
     </section>
     <section class="result" aria-labelledby="result-heading" aria-live="polite">
       <h2 id="result-heading">Результат</h2>
@@ -243,7 +241,7 @@ form { padding:4px 24px 24px }
   <section id="history-page" aria-labelledby="history-title" hidden>
     <div class="intro">
       <h1 id="history-title">Історія</h1>
-      <p id="history-empty">Тут з’являться збережені розрахунки та підтверджені звіти.</p>
+      <p id="history-empty">Тут з’являться чернетка інвентаризації та підтверджені звіти.</p>
     </div>
     <ul class="history-list" id="history-list"></ul>
   </section>
@@ -428,8 +426,6 @@ function renderResult() {
   else if (result.estimated) note = 'Вага скла орієнтовна. Для точнішого результату внесіть вагу повної або порожньої пляшки.';
   else if (weight < result.tare || weight > result.fullWeight) note = 'Вага виходить за межі калібрування цієї пляшки. Перевірте показник ваг.';
   $('result-note').textContent = note;
-  $('save-weighing').disabled = !result;
-  $('weighing-status').hidden = true;
 }
 
 function status(message, error = false) {
@@ -472,7 +468,6 @@ for (const [category, name] of ['Усі', ...categories].entries()) {
   if (category) $('edit-category').add(new Option(name, category - 1));
 }
 $('search').addEventListener('input', () => renderCatalog());
-const calculatorDraftKey = 'bar-inventory-ua.calculator-draft';
 const activePageKey = 'bar-inventory-ua.active-page';
 
 function savePageValue(key, value) {
@@ -485,12 +480,8 @@ function savePageValue(key, value) {
   }
 }
 
-function saveCalculatorDraft() {
-  savePageValue(calculatorDraftKey, JSON.stringify({bottle: $('bottle').value, weight: $('weight').value}));
-}
-
-$('bottle').addEventListener('change', () => { loadForm(); renderResult(); saveCalculatorDraft(); });
-$('weight').addEventListener('input', () => { renderResult(); saveCalculatorDraft(); });
+$('bottle').addEventListener('change', () => { loadForm(); renderResult(); });
+$('weight').addEventListener('input', renderResult);
 $('clear').addEventListener('click', () => { loadForm(null); form.elements.namedItem('name').focus(); });
 $('delete').addEventListener('click', () => {
   const bottle = selected();
@@ -526,10 +517,7 @@ form.addEventListener('submit', (event) => {
   renderCatalog(id);
   status('Зміни збережено в цьому браузері.');
 });
-let calculatorDraft;
-try { calculatorDraft = JSON.parse(localStorage.getItem(calculatorDraftKey)); } catch {}
-$('weight').value = typeof calculatorDraft?.weight === 'string' ? calculatorDraft.weight : '';
-renderCatalog(calculatorDraft?.bottle || initial[0].id);
+renderCatalog(initial[0].id);
 
 const inventoryDraftKey = 'bar-inventory-ua.report-draft.v2';
 const inventoryDateKey = 'bar-inventory-ua.report-date';
@@ -697,7 +685,7 @@ const historyDate = new Intl.DateTimeFormat('uk-UA', {dateStyle:'short', timeSty
 let calculationHistory = [];
 try {
   const storedHistory = JSON.parse(localStorage.getItem(historyKey));
-  if (Array.isArray(storedHistory)) calculationHistory = storedHistory;
+  if (Array.isArray(storedHistory)) calculationHistory = storedHistory.filter((entry) => entry?.report);
 } catch {}
 
 function addHistory(entry) {
@@ -705,43 +693,40 @@ function addHistory(entry) {
   return savePageValue(historyKey, JSON.stringify(calculationHistory));
 }
 
+function historyItem(title, description, action, handleAction) {
+  const item = document.createElement('li');
+  item.className = 'panel history-entry';
+  const details = document.createElement('div');
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const summary = document.createElement('p');
+  summary.className = 'meta';
+  summary.textContent = description;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'action';
+  button.textContent = action;
+  button.addEventListener('click', handleAction);
+  details.append(heading, summary);
+  item.append(details, button);
+  return item;
+}
+
 function renderHistory() {
-  $('history-empty').hidden = calculationHistory.length > 0;
-  const entries = calculationHistory.map((entry) => {
-    const item = document.createElement('li');
-    item.className = 'panel history-entry';
-    const details = document.createElement('div');
-    const title = document.createElement('h2');
-    const summary = document.createElement('p');
-    summary.className = 'meta';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'action';
-    const timestamp = historyDate.format(entry.createdAt);
-    if (entry.report) {
-      title.textContent = 'Інвентаризація за ' + formatInventoryDate(entry.report.date);
-      summary.textContent = timestamp + ' · Разом: ' + formatInventoryVolume(entry.total);
-      button.textContent = 'Завантажити Excel';
-      button.addEventListener('click', () => downloadWorkbook(entry.report));
-    } else {
-      title.textContent = entry.label;
-      summary.textContent = timestamp + ' · Вага: ' + entry.weight + ' г · Залишок: ' + formatter.format(entry.remaining) + ' мл';
-      button.textContent = 'Відкрити в калькуляторі';
-      button.disabled = !bottles.some((bottle) => bottle.id === entry.bottleId);
-      button.addEventListener('click', () => {
-        activeCategory = -1;
-        $('search').value = '';
-        $('weight').value = entry.weight;
-        renderCatalog(entry.bottleId);
-        saveCalculatorDraft();
-        showPage('calculator');
-        $('weight').focus();
-      });
-    }
-    details.append(title, summary);
-    item.append(details, button);
-    return item;
-  });
+  const entries = calculationHistory.map(({report, total, createdAt}) =>
+    historyItem('Інвентаризація за ' + formatInventoryDate(report.date),
+      historyDate.format(createdAt) + ' · Разом: ' + formatInventoryVolume(total),
+      'Завантажити Excel', () => downloadWorkbook(report)));
+  if (Object.keys(inventoryDraft).length) {
+    const date = readInventoryDate();
+    entries.unshift(historyItem('Чернетка інвентаризації',
+      date ? 'Дата переобліку: ' + formatInventoryDate(date) : 'Дата переобліку ще не вказана',
+      'Продовжити', () => {
+        showPage('inventory');
+        $('inventory-date').focus();
+      }));
+  }
+  $('history-empty').hidden = entries.length > 0;
   $('history-list').replaceChildren(...entries);
 }
 
@@ -760,16 +745,6 @@ for (const page of ['calculator', 'inventory', 'history']) {
     if ($(page + '-page').hidden) showPage(page);
   });
 }
-
-$('save-weighing').addEventListener('click', () => {
-  const bottle = selected();
-  const weight = $('weight').value;
-  const grams = number(weight);
-  if (!bottle || !Number.isFinite(grams)) return;
-  const saved = addHistory({bottleId:bottle.id, label:label(bottle), weight, remaining:calculate(bottle, grams).remaining});
-  $('weighing-status').textContent = saved ? 'Розрахунок збережено в історії.' : 'Розрахунок доступний до закриття сторінки.';
-  $('weighing-status').hidden = false;
-});
 
 try {
   const activePage = localStorage.getItem(activePageKey);
