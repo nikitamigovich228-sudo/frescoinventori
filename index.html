@@ -131,14 +131,26 @@ form { padding:4px 24px 24px }
   .top-inner,.shell { width:calc(100% - 32px) }
   .top-inner { height:61px }
   .shell { padding-block:32px }
-  .layout { grid-template-columns:1fr; gap:12px }
+  .layout { gap:12px }
   .catalog,.editor { margin-block:0 12px }
   .editor { margin-top:12px }
   .weigh,.result { padding:19px }
   .inventory-panel { padding:16px }
-  .inventory-row { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .inventory-name,.inventory-row > .inventory-field:last-of-type { grid-column:1 / -1 }
+  .inventory-row { grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(54px,1fr)); gap:8px }
+  .inventory-row input,.inventory-row output { padding-inline:7px }
   .fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:600px) {
+  .layout { grid-template-columns:1fr }
+  .top-inner,.shell { width:calc(100% - 24px) }
+  .views { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+  .views .action { min-height:44px; padding-inline:4px; overflow-wrap:anywhere }
+  .inventory-panel { padding:11px }
+  .inventory-row { gap:6px }
+  .inventory-row input,.inventory-row output { padding-inline:5px }
+  .inventory-field,.inventory-row label { min-width:0; overflow-wrap:anywhere }
+  .inventory-name { font-size:.875rem }
+  input,select { font-size:1rem }
 }
 @media(max-width:365px) {
   .top-label { display:none }
