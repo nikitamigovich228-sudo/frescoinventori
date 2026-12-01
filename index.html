@@ -241,7 +241,10 @@ form { padding:4px 24px 24px }
       <h2>Залишки на складі й барі</h2>
       <div id="inventory-items"></div>
       <p class="meta inventory-progress" id="inventory-progress"></p>
-      <div class="actions"><button class="action primary" type="submit">Провести розрахунок</button></div>
+      <div class="actions">
+        <button class="action primary" type="submit">Провести розрахунок</button>
+        <button class="action danger" id="clear-inventory" type="button">Очистити записи</button>
+      </div>
       <p class="meta" id="inventory-error" role="alert" hidden></p>
       <section class="report-output" id="inventory-result" aria-labelledby="report-title" hidden>
         <h2 id="report-title">Звіт готовий</h2>
@@ -930,12 +933,22 @@ function downloadWorkbook(report) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-$('download-excel').addEventListener('click', () => {
-  if (!inventoryReport) return;
-  downloadWorkbook(inventoryReport);
+function resetInventoryDraft() {
   inventoryDraft = {};
   saveInventoryDraft();
   renderInventory();
+}
+
+$('clear-inventory').addEventListener('click', () => {
+  if (confirm('Очистити поточні залишки на складі й барі? Збережені звіти залишаться в історії.')) {
+    resetInventoryDraft();
+  }
+});
+
+$('download-excel').addEventListener('click', () => {
+  if (!inventoryReport) return;
+  downloadWorkbook(inventoryReport);
+  resetInventoryDraft();
   $('inventory-date').focus();
 });
 if ('serviceWorker' in navigator) {
