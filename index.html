@@ -156,6 +156,7 @@ form { padding:4px 24px 24px }
     <button class="action" id="show-calculator" type="button" aria-controls="calculator-page" aria-pressed="true">Калькулятор</button>
     <button class="action" id="show-inventory" type="button" aria-controls="inventory-page" aria-pressed="false">Інвентаризація</button>
   </nav>
+  <p class="meta" id="storage-status" role="status" hidden>Браузер не дозволив зберегти дані. Введені значення можуть зникнути після закриття сторінки.</p>
   <section id="calculator-page" aria-labelledby="calculator-title">
   <div class="intro">
     <h1 id="calculator-title">Залишок у пляшці</h1>
@@ -456,8 +457,25 @@ for (const [category, name] of ['Усі', ...categories].entries()) {
   if (category) $('edit-category').add(new Option(name, category - 1));
 }
 $('search').addEventListener('input', () => renderCatalog());
-$('bottle').addEventListener('change', () => { loadForm(); renderResult(); });
-$('weight').addEventListener('input', renderResult);
+const calculatorDraftKey = 'bar-inventory-ua.calculator-draft';
+const activePageKey = 'bar-inventory-ua.active-page';
+
+function savePageValue(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    $('storage-status').hidden = false;
+    return false;
+  }
+}
+
+function saveCalculatorDraft() {
+  savePageValue(calculatorDraftKey, JSON.stringify({bottle: $('bottle').value, weight: $('weight').value}));
+}
+
+$('bottle').addEventListener('change', () => { loadForm(); renderResult(); saveCalculatorDraft(); });
+$('weight').addEventListener('input', () => { renderResult(); saveCalculatorDraft(); });
 $('clear').addEventListener('click', () => { loadForm(null); form.elements.namedItem('name').focus(); });
 $('delete').addEventListener('click', () => {
   const bottle = selected();
@@ -493,7 +511,10 @@ form.addEventListener('submit', (event) => {
   renderCatalog(id);
   status('Зміни збережено в цьому браузері.');
 });
-renderCatalog(initial[0].id);
+let calculatorDraft;
+try { calculatorDraft = JSON.parse(localStorage.getItem(calculatorDraftKey)); } catch {}
+$('weight').value = typeof calculatorDraft?.weight === 'string' ? calculatorDraft.weight : '';
+renderCatalog(calculatorDraft?.bottle || initial[0].id);
 
 const inventoryDraftKey = 'bar-inventory-ua.report-draft.v2';
 const inventoryDateKey = 'bar-inventory-ua.report-date';
@@ -509,7 +530,7 @@ try {
 } catch {}
 
 function saveInventoryDraft() {
-  try { localStorage.setItem(inventoryDraftKey, JSON.stringify(inventoryDraft)); } catch {}
+  savePageValue(inventoryDraftKey, JSON.stringify(inventoryDraft));
 }
 
 function isInventoryDate(value) {
@@ -532,15 +553,13 @@ function readInventoryDate() {
 inventoryDate.value = formatInventoryDate(new Date().toLocaleDateString('sv-SE'));
 try {
   const savedDate = localStorage.getItem(inventoryDateKey);
-  if (savedDate && isInventoryDate(savedDate)) inventoryDate.value = formatInventoryDate(savedDate);
+  if (savedDate !== null) inventoryDate.value = isInventoryDate(savedDate) ? formatInventoryDate(savedDate) : savedDate;
 } catch {}
 
 inventoryDate.addEventListener('input', () => {
   inventoryDate.removeAttribute('aria-invalid');
   invalidateReport();
-  const date = readInventoryDate();
-  if (!date) return;
-  try { localStorage.setItem(inventoryDateKey, date); } catch {}
+  savePageValue(inventoryDateKey, inventoryDate.value);
 });
 
 function inventoryKey(bottle) {
@@ -659,6 +678,7 @@ function renderInventory() {
 }
 
 function showInventory(open) {
+  savePageValue(activePageKey, open ? 'inventory' : 'calculator');
   $('calculator-page').hidden = open;
   $('inventory-page').hidden = !open;
   $('show-calculator').setAttribute('aria-pressed', !open);
@@ -670,6 +690,10 @@ $('show-calculator').addEventListener('click', () => showInventory(false));
 $('show-inventory').addEventListener('click', () => {
   if ($('inventory-page').hidden) showInventory(true);
 });
+
+try {
+  if (localStorage.getItem(activePageKey) === 'inventory') showInventory(true);
+} catch {}
 
 $('inventory-form').addEventListener('submit', (event) => {
   event.preventDefault();
